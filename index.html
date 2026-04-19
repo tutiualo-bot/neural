@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monolith: Neural Resonance</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100;400;900&family=JetBrains+Mono:wght@300&display=swap');
+
+        :root {
+            --accent: #3b82f6;
+            --bg: #000000;
+            --rec: #ef4444;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: var(--bg);
+            color: #fff;
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+            cursor: crosshair;
+        }
+
+        #canvas-container {
+            position: absolute;
+            inset: 0;
+            z-index: 1;
+        }
+
+        #canvas-container canvas {
+            display: block;
+            width: 100% !important;
+            height: 100% !important;
+        }
+
+        .interface-layer {
+            position: relative;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            height: 100vh;
+            padding: 40px;
+            pointer-events: none;
+        }
+
+        .nav-link {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            letter-spacing: 0.5em;
+            text-transform: uppercase;
+            color: rgba(255, 255, 255, 0.3);
+            transition: all 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+            padding: 15px 0;
+            cursor: pointer;
+            position: relative;
+        }
+
+        .nav-link:hover, .nav-link.active {
+            color: var(--accent);
+            padding-left: 20px;
+        }
+
+        .nav-link.active::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 50%;
+            width: 10px;
+            height: 1px;
+            background: var(--accent);
+            box-shadow: 0 0 15px var(--accent);
+        }
+
+        .big-title {
+            font-size: 12vw;
+            font-weight: 900;
+            line-height: 0.8;
+            letter-spacing: -0.05em;
+            opacity: 0.05;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            text-transform: uppercase;
+            white-space: nowrap;
+        }
+
+        .sidebar-data {
+            position: absolute;
+            right: 40px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 180px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 9px;
+            text-align: right;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            z-index: 15;
+        }
+
+        .sidebar-item {
+            border-right: 1px solid rgba(59, 130, 246, 0.3);
+            padding-right: 12px;
+            opacity: 0.6;
+        }
+
+        .sidebar-label {
+            color: var(--accent);
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            margin-bottom: 2px;
+            display: block;
+        }
+
+        .rec-trigger {
+            position: fixed;
+            right: 40px;
+            bottom: 40px;
+            width: 50px;
+            height: 50px;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            z-index: 100;
+            pointer-events: auto;
+            transition: all 0.3s ease;
+        }
+
+        .rec-trigger:hover {
+            background: rgba(239, 68, 68, 0.1);
+            border-color: var(--rec);
+            transform: scale(1.1);
+        }
+
+        .rec-trigger.active .inner-circle {
+            background: var(--rec);
+            border-radius: 2px;
+            transform: scale(0.8);
+            box-shadow: 0 0 15px var(--rec);
+            animation: rec-pulse 1.5s infinite;
+        }
+
+        .inner-circle {
+            width: 14px;
+            height: 14px;
+            background: #fff;
+            border-radius: 50%;
+            transition: all 0.3s ease;
+        }
+
+        @keyframes rec-pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+
+        .recording-status {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            letter-spacing: 0.2em;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            opacity: 0;
+            transition: opacity 0.3s;
+            z-index: 50;
+        }
+
+        .recording-status.active {
+            opacity: 1;
+        }
+
+        .rec-dot {
+            width: 8px;
+            height: 8px;
+            background: var(--rec);
+            border-radius: 50%;
+            animation: blink 1s steps(2) infinite;
+        }
+
+        @keyframes blink {
+            0% { opacity: 0; }
+            100% { opacity: 1; }
+        }
+
+        .noise-overlay {
+            position: fixed;
+            inset: 0;
+            background: url('https://grainy-gradients.vercel.app/noise.svg');
+            opacity: 0.03;
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        .status-pill {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 16px;
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 100px;
+            font-size: 9px;
+            text-transform: uppercase;
+            letter-spacing: 0.2em;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .pulse {
+            width: 4px;
+            height: 4px;
+            background: var(--accent);
+            border-radius: 50%;
+            box-shadow: 0 0 10px var(--accent);
+            animation: pulse-kf 2s infinite;
+        }
+
+        @keyframes pulse-kf {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(2.5); opacity: 0.2; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        .audio-viz {
+            position: fixed;
+            bottom: 40px;
+            left: 40px;
+            display: flex;
+            gap: 3px;
+            height: 20px;
+            align-items: flex-end;
+            z-index: 20;
+            pointer-events: auto;
+            cursor: pointer;
+            opacity: 0.3;
+            transition: opacity 0.3s;
+        }
+        
+        .audio-viz:hover {
+            opacity: 1;
+        }
+
+        .bar {
+            width: 2px;
+            background: var(--accent);
+            height: 20%;
+            transition: height 0.1s ease;
+        }
+
+        .corner-dot {
+            position: fixed;
+            width: 4px;
+            height: 4px;
+            border: 1px solid var(--accent);
+            z-index: 30;
+            opacity: 0.3;
+        }
+        .top-left { top: 20px; left: 20px; }
+        .top-right { top: 20px; right: 20px; }
+        .bot-left { bottom: 20px; left: 20px; }
+        .bot-right { bottom: 20px; right: 20px; }
+    </style>
+</head>
+<body>
+
+    <div class="corner-dot top-left"></div>
+    <div class="corner-dot top-right"></div>
+    <div class="corner-dot bot-left"></div>
+    <div class="corner-dot bot-right"></div>
+
+    <!-- Тот самый статус записи по центру сверху -->
+    <div class="recording-status" id="rec-status">
+        <div class="rec-dot"></div>
+        <span id="tc-display">00:00:00:00</span>
+        <span class="opacity-40">CAPTURE_ACTIVE</span>
+    </div>
+
+    <!-- Кнопка записи -->
+    <div class="rec-trigger" id="rec-btn" title="Начать/Остановить запись на ПК">
+        <div class="inner-circle"></div>
+    </div>
+
+    <div class="noise-overlay"></div>
+    <div id="canvas-container"></div>
+    
+    <div class="big-title" id="bg-text">NEURAL</div>
+
+    <!-- Сайдбар с данными -->
+    <div class="sidebar-data">
+        <div class="sidebar-item">
+            <span class="sidebar-label">Freq Response</span>
+            <span id="val-freq">0.00 Hz</span>
+        </div>
+        <div class="sidebar-item">
+            <span class="sidebar-label">Amplitude</span>
+            <span id="val-amp">0.000</span>
+        </div>
+        <div class="sidebar-item">
+            <span class="sidebar-label">Topology_ID</span>
+            <span>NODE_88X_SYNC</span>
+        </div>
+    </div>
+
+    <div class="interface-layer">
+        <div class="flex justify-between items-start">
+            <div class="flex flex-col gap-2 pointer-events-auto">
+                <div class="status-pill">
+                    <div class="pulse"></div>
+                    <span>System Resonance: Optimal</span>
+                </div>
+            </div>
+            
+            <div class="text-right pointer-events-auto">
+                <div class="nav-link active" onclick="switchState('NEURAL', event)">Topology</div>
+                <div class="nav-link" onclick="switchState('FLUX', event)">Flux</div>
+                <div class="nav-link" onclick="switchState('VOID', event)">Void</div>
+            </div>
+        </div>
+
+        <!-- Визуализация аудио (плеер) -->
+        <div class="audio-viz" id="audio-toggle" title="Клик для запуска звука">
+            <div class="bar"></div><div class="bar"></div><div class="bar"></div>
+            <div class="bar"></div><div class="bar"></div><div class="bar"></div>
+            <div class="bar"></div><div class="bar"></div><div class="bar"></div>
+        </div>
+
+        <div class="flex justify-between items-end">
+            <div class="max-w-xs pointer-events-auto">
+                <h2 class="text-xs font-bold uppercase tracking-[0.3em] mb-2 text-blue-500">Core Architecture</h2>
+                <p class="text-[10px] leading-relaxed text-white/40 font-light">
+                    Прямой экспорт визуального потока на устройство. Без лишнего шума.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <audio id="main-track" loop crossorigin="anonymous">
+        <source src="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3" type="audio/mpeg">
+    </audio>
+
+    <script>
+        let scene, camera, renderer, points, mouse = new THREE.Vector2(0,0), targetMouse = new THREE.Vector2(0,0);
+        let clock = new THREE.Clock();
+        const count = 3000;
+        let currentMode = 'NEURAL';
+        let frameCount = 0;
+        
+        let isRecording = false;
+        let mediaRecorder;
+        let recordedChunks = [];
+        
+        let audioCtx, analyser, dataArray;
+        const audio = document.getElementById('main-track');
+        const audioBtn = document.getElementById('audio-toggle');
+        const bars = document.querySelectorAll('.bar');
+        const recBtn = document.getElementById('rec-btn');
+        const recStatus = document.getElementById('rec-status');
+
+        const modes = {
+            'NEURAL': { text: 'NEURAL', color: 0x3b82f6, size: 0.6, gravity: 0.05 },
+            'FLUX': { text: 'ENERGY', color: 0x60a5fa, size: 0.3, gravity: 0.15 },
+            'VOID': { text: 'SILENCE', color: 0xffffff, size: 0.1, gravity: 0.01 }
+        };
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                analyser = audioCtx.createAnalyser();
+                const source = audioCtx.createMediaElementSource(audio);
+                source.connect(analyser);
+                analyser.connect(audioCtx.destination);
+                analyser.fftSize = 64;
+                dataArray = new Uint8Array(analyser.frequencyBinCount);
+            }
+        }
+
+        audioBtn.addEventListener('click', () => {
+            initAudio();
+            if (audio.paused) {
+                audio.play();
+                audioBtn.style.opacity = "1";
+            } else {
+                audio.pause();
+                audioBtn.style.opacity = "0.3";
+            }
+        });
+
+        // ЗАПИСЬ
+        function toggleRecording() {
+            if (!isRecording) {
+                startRecording();
+            } else {
+                stopRecording();
+            }
+        }
+
+        function startRecording() {
+            recordedChunks = [];
+            const stream = renderer.domElement.captureStream(60); 
+            mediaRecorder = new MediaRecorder(stream, {
+                mimeType: 'video/webm;codecs=vp9'
+            });
+
+            mediaRecorder.ondataavailable = (e) => {
+                if (e.data.size > 0) recordedChunks.push(e.data);
+            };
+
+            mediaRecorder.onstop = () => {
+                const blob = new Blob(recordedChunks, { type: 'video/webm' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `neural-capture-${Date.now()}.webm`;
+                a.click();
+                window.URL.revokeObjectURL(url);
+            };
+
+            mediaRecorder.start();
+            isRecording = true;
+            recBtn.classList.add('active');
+            recStatus.classList.add('active');
+        }
+
+        function stopRecording() {
+            if(mediaRecorder && mediaRecorder.state !== "inactive") {
+                mediaRecorder.stop();
+            }
+            isRecording = false;
+            recBtn.classList.remove('active');
+            recStatus.classList.remove('active');
+        }
+
+        recBtn.addEventListener('click', toggleRecording);
+
+        function updateTimecode() {
+            const now = new Date();
+            const h = String(now.getHours()).padStart(2, '0');
+            const m = String(now.getMinutes()).padStart(2, '0');
+            const s = String(now.getSeconds()).padStart(2, '0');
+            const f = String(frameCount % 60).padStart(2, '0');
+            document.getElementById('tc-display').innerText = `${h}:${m}:${s}:${f}`;
+        }
+
+        function init() {
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.z = 150;
+
+            renderer = new THREE.WebGLRenderer({ 
+                antialias: true, 
+                alpha: true,
+                preserveDrawingBuffer: true 
+            });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+            const geo = new THREE.BufferGeometry();
+            const pos = new Float32Array(count * 3);
+            const vel = new Float32Array(count * 3);
+            
+            for(let i=0; i<count; i++) {
+                pos[i*3] = (Math.random() - 0.5) * 200;
+                pos[i*3+1] = (Math.random() - 0.5) * 200;
+                pos[i*3+2] = (Math.random() - 0.5) * 200;
+                vel[i*3] = 0; vel[i*3+1] = 0; vel[i*3+2] = 0;
+            }
+
+            geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+            geo.setAttribute('velocity', new THREE.BufferAttribute(vel, 3));
+
+            const mat = new THREE.PointsMaterial({
+                size: 0.6,
+                color: 0x3b82f6,
+                transparent: true,
+                opacity: 0.8,
+                blending: THREE.AdditiveBlending
+            });
+
+            points = new THREE.Points(geo, mat);
+            scene.add(points);
+
+            window.addEventListener('mousemove', (e) => {
+                targetMouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+                targetMouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+            });
+
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+
+            animate();
+        }
+
+        function switchState(mode, event) {
+            currentMode = mode;
+            const config = modes[mode];
+            document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+            if (event) event.target.classList.add('active');
+            document.getElementById('bg-text').textContent = config.text;
+            points.material.color.setHex(config.color);
+            points.material.size = config.size;
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const time = clock.getElapsedTime();
+            let audioScale = 1;
+            frameCount++;
+
+            if (isRecording) updateTimecode();
+
+            if (analyser && !audio.paused) {
+                analyser.getByteFrequencyData(dataArray);
+                let sum = 0;
+                for(let i=0; i<dataArray.length; i++) {
+                    sum += dataArray[i];
+                    if(bars[i]) bars[i].style.height = (dataArray[i]/255 * 100) + '%';
+                }
+                const avg = sum / dataArray.length / 255;
+                audioScale = 1 + avg * 1.5;
+
+                if(frameCount % 5 === 0) {
+                    document.getElementById('val-freq').innerText = (avg * 880).toFixed(2) + " Hz";
+                    document.getElementById('val-amp').innerText = avg.toFixed(3);
+                }
+            }
+            
+            mouse.lerp(targetMouse, 0.05);
+            const positions = points.geometry.attributes.position.array;
+            const velocities = points.geometry.attributes.velocity.array;
+            const config = modes[currentMode];
+
+            for(let i=0; i<count; i++) {
+                const i3 = i * 3;
+                const dx = (mouse.x * 100) - positions[i3];
+                const dy = (mouse.y * 100) - positions[i3+1];
+                const dist = Math.sqrt(dx*dx + dy*dy);
+                
+                if(dist < 50) {
+                    const force = (50 - dist) * config.gravity * audioScale;
+                    velocities[i3] += (dx / (dist || 1)) * force;
+                    velocities[i3+1] += (dy / (dist || 1)) * force;
+                }
+
+                velocities[i3] *= 0.95;
+                velocities[i3+1] *= 0.95;
+                velocities[i3+2] *= 0.95;
+
+                positions[i3] += velocities[i3] + Math.sin(time + i) * 0.01 * audioScale;
+                positions[i3+1] += velocities[i3+1] + Math.cos(time + i) * 0.01 * audioScale;
+                positions[i3+2] += velocities[i3+2];
+
+                if(Math.abs(positions[i3]) > 150) positions[i3] *= -0.9;
+                if(Math.abs(positions[i3+1]) > 100) positions[i3+1] *= -0.9;
+            }
+
+            points.geometry.attributes.position.needsUpdate = true;
+            points.rotation.y += 0.001 * audioScale;
+            points.scale.set(audioScale, audioScale, audioScale);
+
+            renderer.render(scene, camera);
+        }
+
+        init();
+    </script>
+</body>
+</html>
